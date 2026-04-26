@@ -1,0 +1,10 @@
+httpx
+polars
+dnspython
+whoisit
+feedparser
+psycopg2-binary
+python-dotenv
+requests
+chromadb
+playwright

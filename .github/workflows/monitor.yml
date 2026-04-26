@@ -1,0 +1,58 @@
+name: Hive Mind 2.0 — Distributed Monitors
+
+on:
+  schedule:
+    # Daily 6am UTC: SSL & WHOIS
+    - cron: '0 6 * * *'
+    # Every 8h: DNS Change Detector
+    - cron: '0 */8 * * *'
+    # Weekly Mon 4am UTC: PageSpeed
+    - cron: '0 4 * * 1'
+    # Monthly 1st 3am UTC: NPPES Bulk
+    - cron: '0 3 1 * *'
+    # Every 4h: News RSS
+    - cron: '0 */4 * * *'
+    # Every 6h: Job Boards
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          
+      - name: Install dependencies
+        run: |
+          pip install httpx polars dnspython whoisit feedparser psycopg2-binary python-dotenv
+          
+      - name: Run Workers
+        run: |
+          # Detect which cron triggered this or run all if manual
+          if [[ "${{ github.event.schedule }}" == "0 6 * * *" ]]; then
+            python workers/ssl_worker.py
+          elif [[ "${{ github.event.schedule }}" == "0 */8 * * *" ]]; then
+            python workers/dns_worker.py
+          elif [[ "${{ github.event.schedule }}" == "0 4 * * 1" ]]; then
+            python workers/psi_worker.py
+          elif [[ "${{ github.event.schedule }}" == "0 */4 * * *" ]]; then
+            python workers/news_worker.py
+          elif [[ "${{ github.event.schedule }}" == "0 */6 * * *" ]]; then
+            python workers/jobs_worker.py
+          else
+            # Run a small batch of everything for manual/other
+            python workers/ssl_worker.py --limit 50
+            python workers/dns_worker.py --limit 50
+            python workers/news_worker.py
+          fi
